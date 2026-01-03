@@ -1,7 +1,7 @@
 
 # Serverless Image Processing Platform
 
-This project is a React-based image processing tool inspired by the SRM project report. It uses AWS-style branding and Gemini AI for image analysis.
+This project is a React-based image processing tool. It uses AWS-style branding and Gemini AI for image analysis.
 
 ## Local Setup
 
