@@ -1,5 +1,5 @@
 
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef } from 'react';
 import { User, ProcessingState } from '../types';
 import { GoogleGenAI } from '@google/genai';
 
@@ -11,7 +11,7 @@ interface ImageProcessorProps {
 const ImageProcessor: React.FC<ImageProcessorProps> = ({ user, onLogout }) => {
   const [selectedImage, setSelectedImage] = useState<string | null>(null);
   const [originalImage, setOriginalImage] = useState<HTMLImageElement | null>(null);
-  const [processingStatus, setProcessingStatus] = useState<ProcessingState>('idle');
+  const [status, setStatus] = useState<ProcessingState>('idle');
   const [aiAnalysis, setAiAnalysis] = useState<string | null>(null);
   
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -37,56 +37,49 @@ const ImageProcessor: React.FC<ImageProcessorProps> = ({ user, onLogout }) => {
 
   const drawToCanvas = (img: HTMLImageElement) => {
     const canvas = canvasRef.current;
-    if (canvas) {
-      canvas.width = img.width;
-      canvas.height = img.height;
-      const ctx = canvas.getContext('2d');
-      ctx?.drawImage(img, 0, 0);
-    }
+    if (!canvas) return;
+    canvas.width = img.width;
+    canvas.height = img.height;
+    const ctx = canvas.getContext('2d');
+    ctx?.drawImage(img, 0, 0);
   };
 
   const performAiAnalysis = async (base64: string) => {
     try {
-      setProcessingStatus('processing');
-      const ai = new GoogleGenAI({ apiKey: process.env.API_KEY });
+      setStatus('processing');
+      const ai = new GoogleGenAI({ apiKey: process.env.API_KEY || '' });
       const base64Data = base64.split(',')[1];
       
       const response = await ai.models.generateContent({
         model: 'gemini-3-flash-preview',
-        contents: [
-          {
-            parts: [
-              { text: "Analyze this image and provide a very brief summary (10-15 words) of its content and suggested image processing enhancements." },
-              { inlineData: { data: base64Data, mimeType: 'image/jpeg' } }
-            ]
-          }
-        ]
+        contents: [{
+          parts: [
+            { text: "Briefly describe this image and suggest one specific filter or edit (e.g. contrast, brightness, or specific crop) in 15 words or less." },
+            { inlineData: { data: base64Data, mimeType: 'image/jpeg' } }
+          ]
+        }]
       });
       
-      setAiAnalysis(response.text || "No analysis available.");
-      setProcessingStatus('success');
+      setAiAnalysis(response.text);
+      setStatus('success');
     } catch (error) {
-      console.error("AI Analysis Error:", error);
-      setProcessingStatus('error');
+      console.error("Analysis Error:", error);
+      setStatus('error');
     }
   };
 
   const applyResize = () => {
-    if (!originalImage || !canvasRef.current) return;
+    if (!canvasRef.current) return;
     const canvas = canvasRef.current;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    // Resize to 50% as per project report
     const newWidth = canvas.width * 0.5;
     const newHeight = canvas.height * 0.5;
-    
-    // Create a temporary canvas for the resizing step
     const tempCanvas = document.createElement('canvas');
     tempCanvas.width = newWidth;
     tempCanvas.height = newHeight;
-    const tempCtx = tempCanvas.getContext('2d');
-    tempCtx?.drawImage(canvas, 0, 0, newWidth, newHeight);
+    tempCanvas.getContext('2d')?.drawImage(canvas, 0, 0, newWidth, newHeight);
 
     canvas.width = newWidth;
     canvas.height = newHeight;
@@ -99,7 +92,6 @@ const ImageProcessor: React.FC<ImageProcessorProps> = ({ user, onLogout }) => {
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    // Center 50% crop as per project report
     const newWidth = canvas.width / 2;
     const newHeight = canvas.height / 2;
     const startX = (canvas.width - newWidth) / 2;
@@ -112,146 +104,100 @@ const ImageProcessor: React.FC<ImageProcessorProps> = ({ user, onLogout }) => {
   };
 
   const addWatermark = () => {
-    if (!canvasRef.current) return;
     const canvas = canvasRef.current;
+    if (!canvas) return;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    ctx.font = '40px Arial';
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.5)';
-    ctx.fillText('WATERMARK', 20, 60);
+    ctx.font = `${canvas.width * 0.05}px Arial`;
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.4)';
+    ctx.textAlign = 'center';
+    ctx.fillText('PROCESSED BY SERVERLESS', canvas.width / 2, canvas.height / 2);
   };
 
   const resetImage = () => {
-    if (originalImage) {
-      drawToCanvas(originalImage);
-    }
+    if (originalImage) drawToCanvas(originalImage);
   };
 
   const downloadImage = () => {
     const canvas = canvasRef.current;
-    if (canvas) {
-      const link = document.createElement('a');
-      link.download = 'processed-image.png';
-      link.href = canvas.toDataURL();
-      link.click();
-    }
+    if (!canvas) return;
+    const link = document.createElement('a');
+    link.download = `processed_${Date.now()}.png`;
+    link.href = canvas.toDataURL();
+    link.click();
   };
 
   return (
-    <div className="flex flex-col items-center py-10 px-4 min-h-screen">
-      <h1 className="text-white text-3xl font-bold mb-8 drop-shadow-md">Image Processing Tool</h1>
-      
-      <div className="bg-white rounded-2xl shadow-2xl p-6 w-full max-w-4xl flex flex-col items-center">
-        <div className="flex justify-between w-full mb-6 items-center">
+    <div className="flex flex-col items-center py-8 px-4 w-full">
+      <div className="bg-white rounded-2xl shadow-2xl p-6 w-full max-w-5xl">
+        <div className="flex flex-col md:flex-row justify-between w-full mb-8 border-b pb-4 gap-4">
           <div>
-            <h2 className="text-xl font-bold text-gray-800">Serverless Workspace</h2>
-            <p className="text-sm text-gray-500">Welcome, {user.name}</p>
+            <h2 className="text-2xl font-bold text-gray-800">Serverless Processing Workspace</h2>
+            <p className="text-sm text-gray-500 uppercase tracking-widest font-semibold mt-1">Active User: {user.name}</p>
           </div>
-          <button 
-            onClick={onLogout}
-            className="text-gray-400 hover:text-red-500 transition-colors text-sm font-medium"
-          >
-            Logout
-          </button>
+          <div className="flex items-center gap-4">
+            <div className={`px-3 py-1 rounded-full text-xs font-bold ${status === 'processing' ? 'bg-yellow-100 text-yellow-700 animate-pulse' : 'bg-green-100 text-green-700'}`}>
+              STATUS: {status.toUpperCase()}
+            </div>
+            <button onClick={onLogout} className="text-gray-400 hover:text-red-500 transition-colors text-sm font-bold">LOGOUT</button>
+          </div>
         </div>
 
-        <div className="w-full flex flex-col items-center mb-6">
-          <p className="text-gray-600 font-medium mb-2">Image Processing</p>
-          <input 
-            type="file" 
-            ref={fileInputRef}
-            onChange={handleFileChange}
-            accept="image/*"
-            className="hidden" 
-          />
-          <button 
-            onClick={() => fileInputRef.current?.click()}
-            className="px-6 py-2 bg-gray-100 border-2 border-dashed border-gray-300 rounded-lg text-gray-600 hover:bg-gray-200 transition-all mb-4"
-          >
-            {selectedImage ? 'Change Image' : 'Choose Files... No file chosen'}
-          </button>
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+          <div className="lg:col-span-2 flex flex-col items-center">
+            <div className="relative bg-slate-100 border-2 border-dashed border-slate-200 rounded-2xl overflow-hidden min-h-[400px] w-full flex items-center justify-center group">
+              <canvas ref={canvasRef} className={`max-w-full h-auto shadow-lg rounded-sm ${!selectedImage ? 'hidden' : 'block'}`} />
+              {!selectedImage && (
+                <div className="text-center p-8">
+                   <div className="mx-auto w-16 h-16 mb-4 text-slate-300">
+                    <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg>
+                  </div>
+                  <p className="text-slate-400 font-medium">Drop image here or click to browse</p>
+                </div>
+              )}
+              <input type="file" ref={fileInputRef} onChange={handleFileChange} accept="image/*" className="absolute inset-0 opacity-0 cursor-pointer" />
+            </div>
 
-          <div className="relative bg-gray-50 border border-gray-100 rounded-xl overflow-hidden shadow-inner min-h-[300px] w-full flex items-center justify-center">
-             <canvas 
-              ref={canvasRef} 
-              className={`max-w-full h-auto ${!selectedImage ? 'hidden' : 'block'}`}
-            />
-            {!selectedImage && (
-              <div className="text-gray-300 text-lg italic">Upload an image to start processing</div>
+            {aiAnalysis && (
+              <div className="w-full mt-6 bg-blue-50 border-l-4 border-blue-500 p-4 rounded-r-lg">
+                <h3 className="text-blue-800 text-xs font-black uppercase mb-1">AI Recommendation Engine</h3>
+                <p className="text-blue-900 text-sm italic">"{aiAnalysis}"</p>
+              </div>
             )}
           </div>
-        </div>
 
-        {aiAnalysis && (
-          <div className="w-full bg-orange-50 p-4 rounded-lg mb-6 border border-orange-100 animate-fade-in">
-            <h3 className="text-orange-800 text-xs font-bold uppercase tracking-wider mb-1">AI Recommendation</h3>
-            <p className="text-orange-700 italic text-sm">{aiAnalysis}</p>
-          </div>
-        )}
+          <div className="flex flex-col gap-4">
+            <div className="bg-gray-50 p-4 rounded-xl border border-gray-200">
+              <h3 className="text-gray-700 font-bold mb-4 flex items-center gap-2">
+                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4"></path></svg>
+                Transformations
+              </h3>
+              <div className="flex flex-col gap-2">
+                <button onClick={applyResize} disabled={!selectedImage} className="w-full py-2.5 px-4 bg-[#ff7e5f] hover:bg-[#ff6b4a] text-white rounded-lg text-sm font-bold transition-all shadow-sm active:scale-95 disabled:opacity-30">Resize (50%)</button>
+                <button onClick={applyCrop} disabled={!selectedImage} className="w-full py-2.5 px-4 bg-[#ff7e5f] hover:bg-[#ff6b4a] text-white rounded-lg text-sm font-bold transition-all shadow-sm active:scale-95 disabled:opacity-30">Center Crop (50%)</button>
+                <button onClick={addWatermark} disabled={!selectedImage} className="w-full py-2.5 px-4 bg-slate-700 hover:bg-slate-800 text-white rounded-lg text-sm font-bold transition-all shadow-sm active:scale-95 disabled:opacity-30">Add Watermark</button>
+                <button onClick={resetImage} disabled={!selectedImage} className="w-full py-2.5 px-4 border border-slate-300 text-slate-600 hover:bg-slate-100 rounded-lg text-sm font-bold transition-all active:scale-95 disabled:opacity-30">Reset Changes</button>
+              </div>
+            </div>
 
-        <div className="flex flex-wrap justify-center gap-3 w-full">
-          <button 
-            onClick={applyResize}
-            disabled={!selectedImage}
-            className="px-4 py-2 bg-[#ff7e5f] hover:bg-[#ff6b4a] text-white rounded-md text-sm font-medium transition-all shadow-md disabled:opacity-50 disabled:cursor-not-allowed"
-          >
-            Resize (50%)
-          </button>
-          <button 
-            onClick={applyCrop}
-            disabled={!selectedImage}
-            className="px-4 py-2 bg-[#ff7e5f] hover:bg-[#ff6b4a] text-white rounded-md text-sm font-medium transition-all shadow-md disabled:opacity-50 disabled:cursor-not-allowed"
-          >
-            Crop (Center)
-          </button>
-          <button 
-            onClick={addWatermark}
-            disabled={!selectedImage}
-            className="px-4 py-2 bg-[#ff7e5f] hover:bg-[#ff6b4a] text-white rounded-md text-sm font-medium transition-all shadow-md disabled:opacity-50 disabled:cursor-not-allowed"
-          >
-            Add Watermark
-          </button>
-          <button 
-            onClick={resetImage}
-            disabled={!selectedImage}
-            className="px-4 py-2 bg-[#ff7e5f] hover:bg-[#ff6b4a] text-white rounded-md text-sm font-medium transition-all shadow-md disabled:opacity-50 disabled:cursor-not-allowed"
-          >
-            Remove Watermark / Reset
-          </button>
-          <button 
-            onClick={downloadImage}
-            disabled={!selectedImage}
-            className="px-4 py-2 bg-green-500 hover:bg-green-600 text-white rounded-md text-sm font-medium transition-all shadow-md disabled:opacity-50 disabled:cursor-not-allowed"
-          >
-            Download Result
-          </button>
-        </div>
+            <button onClick={downloadImage} disabled={!selectedImage} className="w-full py-4 bg-green-500 hover:bg-green-600 text-white rounded-xl font-black text-lg transition-all shadow-xl active:scale-95 disabled:opacity-30 mt-auto">DOWNLOAD FINAL IMAGE</button>
 
-        <div className="mt-8 grid grid-cols-2 sm:grid-cols-4 gap-4 w-full">
-          <div className="flex flex-col items-center">
-            <div className="w-10 h-10 rounded-full bg-blue-100 flex items-center justify-center mb-2">
-              <svg className="w-5 h-5 text-blue-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"></path></svg>
+            <div className="mt-4 p-4 bg-slate-800 rounded-xl text-white">
+              <h4 className="text-[10px] font-black uppercase text-slate-400 mb-2">Cloud Infrastructure Icons</h4>
+              <div className="flex justify-between">
+                {[
+                  {icon: 'S3', color: 'text-blue-400'},
+                  {icon: 'λ', color: 'text-orange-400'},
+                  {icon: 'API', color: 'text-purple-400'},
+                  {icon: 'LOG', color: 'text-green-400'}
+                ].map((infra) => (
+                  <div key={infra.icon} className="flex flex-col items-center">
+                    <div className={`w-8 h-8 rounded-lg bg-slate-700 flex items-center justify-center font-bold ${infra.color}`}>{infra.icon}</div>
+                  </div>
+                ))}
+              </div>
             </div>
-            <p className="text-[10px] text-gray-500 font-bold uppercase">S3 Storage</p>
-          </div>
-          <div className="flex flex-col items-center">
-            <div className="w-10 h-10 rounded-full bg-orange-100 flex items-center justify-center mb-2">
-              <svg className="w-5 h-5 text-orange-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M13 10V3L4 14h7v7l9-11h-7z"></path></svg>
-            </div>
-            <p className="text-[10px] text-gray-500 font-bold uppercase">AWS Lambda</p>
-          </div>
-          <div className="flex flex-col items-center">
-            <div className="w-10 h-10 rounded-full bg-purple-100 flex items-center justify-center mb-2">
-              <svg className="w-5 h-5 text-purple-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"></path></svg>
-            </div>
-            <p className="text-[10px] text-gray-500 font-bold uppercase">API Gateway</p>
-          </div>
-          <div className="flex flex-col items-center">
-            <div className="w-10 h-10 rounded-full bg-green-100 flex items-center justify-center mb-2">
-              <svg className="w-5 h-5 text-green-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M11 3.055A9.001 9.001 0 1020.945 13H11V3.055z"></path><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M20.488 9H15V3.512A9.025 9.025 0 0120.488 9z"></path></svg>
-            </div>
-            <p className="text-[10px] text-gray-500 font-bold uppercase">CloudWatch</p>
           </div>
         </div>
       </div>
