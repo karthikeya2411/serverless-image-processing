@@ -1,0 +1,7 @@
+{
+  "name": "Serverless Image Processing Platform",
+  "description": "A comprehensive image processing web application based on the SRM project report, featuring authentication, upload, resizing, cropping, watermarking, and AI-driven analysis using Gemini.",
+  "requestFramePermissions": [
+    "camera"
+  ]
+}
